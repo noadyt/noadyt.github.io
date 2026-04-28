@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="NoAdYT — Ad-free video player">
+  <title>NoAdYT — Watch</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="watch-nav">
+    <div class="header-left">
+      <button class="btn-back" id="back-home" aria-label="Back to home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+        Back
+      </button>
+      <a href="index.html" class="logo-link" aria-label="NoAdYT Home">
+        <span class="logo-brand">
+          <sup class="logo-noad">No Ad*</sup><span class="logo-yt">YouTube</span>
+        </span>
+      </a>
+    </div>
+    <div class="header-right">
+      <button class="btn-ghost" id="key-btn" title="Edit API Key">&#128273; API Key</button>
+    </div>
+  </header>
+
+  <main class="watch-main">
+
+    <div class="player-outer">
+      <iframe
+        id="player-iframe"
+        src="about:blank"
+        allowfullscreen
+        allow="autoplay; fullscreen; accelerometer; gyroscope; picture-in-picture"
+        title="Video player"
+      ></iframe>
+    </div>
+
+    <div class="meta-panel">
+
+      <div class="meta-state" id="meta-loading">
+        <div class="spinner"></div>
+        <p>Loading video details&hellip;</p>
+      </div>
+
+      <div class="meta-state" id="meta-no-key">
+        <div style="font-size:28px">&#128273;</div>
+        <p>Set your YouTube Data API key to load video metadata.</p>
+        <div class="modal-input-row" style="width:100%;max-width:400px;margin:0">
+          <input
+            type="text"
+            id="watch-api-input"
+            class="modal-input"
+            placeholder="AIzaSy…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="YouTube API Key"
+          >
+          <button class="btn-primary" id="watch-save-key-btn">Save</button>
+        </div>
+      </div>
+
+      <div class="meta-state" id="meta-error">
+        <div style="font-size:28px">&#10060;</div>
+        <p id="meta-error-msg">Could not load video details. The video may be private or unavailable.</p>
+      </div>
+
+      <div id="meta-content">
+        <h1 id="video-title"></h1>
+        <p id="channel-name"></p>
+
+        <div class="meta-stats">
+          <div class="meta-stat">
+            <span class="meta-stat-icon">&#128065;</span>
+            <span id="view-count"></span>
+          </div>
+          <div class="meta-stat">
+            <span class="meta-stat-icon">&#128077;</span>
+            <span id="like-count"></span>
+          </div>
+          <div class="meta-stat">
+            <span class="meta-stat-icon">&#128197;</span>
+            <span id="publish-date"></span>
+          </div>
+        </div>
+
+        <div class="meta-actions">
+          <button class="btn-action" id="share-btn" aria-label="Share video link">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+            Share
+          </button>
+          <button class="btn-action" id="presentation-btn" aria-label="Toggle focus mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+            Focus Mode
+          </button>
+        </div>
+
+        <div class="description-wrap">
+          <button class="desc-toggle-btn" id="desc-toggle" aria-expanded="false">Show more &#9660;</button>
+          <div id="description-text" role="region" aria-label="Video description"></div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <div class="modal-overlay" id="key-modal" role="dialog" aria-modal="true" aria-labelledby="key-modal-title">
+    <div class="modal-box">
+      <div class="modal-tag">&#x25A0; Configuration</div>
+      <h2 class="modal-title" id="key-modal-title">YouTube API Key</h2>
+      <p class="modal-desc">
+        Update your YouTube Data API v3 key. Get one free at
+        <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>.
+      </p>
+      <div class="modal-input-row">
+        <input
+          type="text"
+          id="edit-api-key-input"
+          class="modal-input"
+          placeholder="AIzaSy…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="YouTube API Key"
+        >
+        <button class="btn-primary" id="edit-save-key-btn">Save</button>
+      </div>
+      <p class="modal-hint"><a href="#" id="edit-cancel-modal-btn">Cancel</a></p>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="storage.js"></script>
+  <script src="api.js"></script>
+  <script src="player.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      var keyModal = document.getElementById('key-modal');
+      var keyBtn = document.getElementById('key-btn');
+      var editInput = document.getElementById('edit-api-key-input');
+      var editSaveBtn = document.getElementById('edit-save-key-btn');
+      var editCancelBtn = document.getElementById('edit-cancel-modal-btn');
+
+      if (keyBtn) {
+        keyBtn.addEventListener('click', function() {
+          if (editInput) editInput.value = getStoredApiKey();
+          keyModal.classList.add('visible');
+          setTimeout(function() { if (editInput) editInput.focus(); }, 50);
+        });
+      }
+
+      function saveEditKey() {
+        var key = editInput ? editInput.value.trim() : '';
+        if (!key) return;
+        setStoredApiKey(key);
+        keyModal.classList.remove('visible');
+        showToast('API key updated!');
+        initPlayer();
+      }
+
+      if (editSaveBtn) editSaveBtn.addEventListener('click', saveEditKey);
+      if (editInput) editInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') saveEditKey(); });
+      if (editCancelBtn) editCancelBtn.addEventListener('click', function(e) { e.preventDefault(); keyModal.classList.remove('visible'); });
+      if (keyModal) keyModal.addEventListener('click', function(e) { if (e.target === keyModal) keyModal.classList.remove('visible'); });
+    });
+  </script>
+</body>
+</html>
