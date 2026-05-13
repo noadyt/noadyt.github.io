@@ -1,0 +1,1 @@
+var NOADYT_API_KEY = '';

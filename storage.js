@@ -28,6 +28,7 @@ function getRecommendations(limit) {
 }
 
 function getStoredApiKey() {
+    if (typeof NOADYT_API_KEY !== 'undefined' && NOADYT_API_KEY) return NOADYT_API_KEY;
     return localStorage.getItem(API_KEY_STORAGE) || '';
 }
 

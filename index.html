@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="NoAdYT — Ad-free YouTube client for focused learning.">
+  <title>NoAdYT — Ad-Free YouTube</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%230a0a0a'/%3E%3Cpolygon points='10,8 26,16 10,24' fill='%2300e5ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <div class="header-left">
+      <a href="index.html" class="logo-link" aria-label="NoAdYT Home">
+        <span class="logo-brand">
+          <sup class="logo-noad">No Ad*</sup><span class="logo-yt">YouTube</span>
+        </span>
+      </a>
+    </div>
+    <div class="header-center">
+      <form class="search-form" id="search-form" role="search" autocomplete="off">
+        <input
+          type="search"
+          id="search-input"
+          name="q"
+          placeholder="Search for videos…"
+          aria-label="Search videos"
+          spellcheck="false"
+        >
+        <button type="submit" id="search-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:middle;margin-right:6px"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <span>Search</span>
+        </button>
+      </form>
+    </div>
+    <div class="header-right">
+      <button class="btn-ghost" id="key-btn" title="Set YouTube API Key" aria-label="Set API Key">&#128273; API Key</button>
+      <button class="btn-ghost danger" id="clear-history-btn" title="Clear watch history" aria-label="Clear history">Clear History</button>
+    </div>
+  </header>
+
+  <main id="main-content">
+
+    <section class="content-section" id="recommendations-section">
+      <div class="section-header">
+        <h2 class="section-title">Recommended for You</h2>
+        <span class="section-count" id="rec-count"></span>
+      </div>
+      <div id="recommendations-container"></div>
+    </section>
+
+    <section class="content-section" id="search-section" style="display:none">
+      <div class="section-header">
+        <h2 class="section-title" id="search-section-title">Search Results</h2>
+        <span class="section-count" id="result-count"></span>
+      </div>
+      <div class="search-query-display" id="search-query-display"></div>
+      <div id="results-container"></div>
+    </section>
+
+  </main>
+
+  <div class="modal-overlay" id="api-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-tag">&#x25A0; Configuration</div>
+      <h2 class="modal-title" id="modal-title">YouTube API Key</h2>
+      <p class="modal-desc">
+        NoAdYT uses the <strong>YouTube Data API v3</strong> to search videos and fetch metadata.
+        Your key is stored locally in your browser — never sent anywhere else.
+        <br><br>
+        Get a free key at
+        <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>.
+        Enable the <em>YouTube Data API v3</em> and create an API key.
+      </p>
+      <div class="modal-input-row">
+        <input
+          type="text"
+          id="modal-api-key-input"
+          class="modal-input"
+          placeholder="AIzaSy…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="YouTube API Key"
+        >
+        <button class="btn-primary" id="save-api-key-btn">Save</button>
+      </div>
+      <p class="modal-hint">
+        Key is stored in <code>localStorage</code> &mdash;
+        <a href="#" id="cancel-modal-btn">cancel</a>
+      </p>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="storage.js"></script>
+  <script src="api.js"></script>
+  <script>
+    var currentQuery = '';
+
+    function makeVideoCard(video, isHistory) {
+      var card = document.createElement('div');
+      card.className = 'video-card';
+      card.setAttribute('role', 'article');
+      card.setAttribute('tabindex', '0');
+
+      var watchUrl = 'watch.html?id=' + encodeURIComponent(video.id);
+      card.addEventListener('click', function() { window.location.href = watchUrl; });
+      card.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.location.href = watchUrl; }
+      });
+
+      var thumbHtml = '';
+      if (video.thumbnail) {
+        thumbHtml = '<img src="' + video.thumbnail + '" alt="' + escapeHtml(video.title) + '" loading="lazy">';
+      } else {
+        thumbHtml = '<div class="thumb-placeholder">&#9654;</div>';
+      }
+
+      var durationBadge = video.durationFormatted
+        ? '<span class="duration-badge">' + escapeHtml(video.durationFormatted) + '</span>'
+        : '';
+
+      var metaLine = '';
+      if (video.viewCount && !isHistory) {
+        metaLine = formatViewCount(video.viewCount) + (video.publishedAt ? ' &middot; ' + timeAgo(video.publishedAt) : '');
+      } else if (isHistory) {
+        metaLine = 'Watched ' + timeAgo(video.watchedAt ? new Date(video.watchedAt).toISOString() : '');
+      }
+
+      var historyBadge = isHistory ? '<span class="card-history-badge">History</span>' : '';
+
+      card.innerHTML =
+        '<div class="thumbnail-wrap">' +
+          thumbHtml +
+          durationBadge +
+        '</div>' +
+        '<div class="card-info">' +
+          '<h3 class="card-title">' + escapeHtml(video.title) + '</h3>' +
+          (video.channelTitle && !isHistory ? '<p class="card-channel">' + escapeHtml(video.channelTitle) + '</p>' : '') +
+          '<p class="card-meta">' + metaLine + '</p>' +
+          historyBadge +
+        '</div>';
+
+      return card;
+    }
+
+    function makeSkeleton() {
+      var el = document.createElement('div');
+      el.className = 'skeleton-card';
+      el.innerHTML =
+        '<div class="skeleton skeleton-thumb"></div>' +
+        '<div class="skeleton-info">' +
+          '<div class="skeleton skeleton-line w-80"></div>' +
+          '<div class="skeleton skeleton-line w-60"></div>' +
+          '<div class="skeleton skeleton-line w-40"></div>' +
+        '</div>';
+      return el;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      var toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.add('visible');
+      setTimeout(function() { toast.classList.remove('visible'); }, 2500);
+    }
+
+    function renderRecommendations() {
+      var container = document.getElementById('recommendations-container');
+      var countEl = document.getElementById('rec-count');
+      var recs = getRecommendations(16);
+
+      if (recs.length === 0) {
+        container.innerHTML = '';
+        container.appendChild(buildEmpty(
+          '&#9654;',
+          'Your watch history is empty.',
+          'Search for videos above and start watching — they\'ll appear here as <strong>personalized recommendations</strong>.'
+        ));
+        if (countEl) countEl.textContent = '';
+        return;
+      }
+
+      if (countEl) countEl.textContent = recs.length + ' videos';
+
+      var grid = document.createElement('div');
+      grid.className = 'video-grid';
+      recs.forEach(function(video) {
+        grid.appendChild(makeVideoCard(video, true));
+      });
+      container.innerHTML = '';
+      container.appendChild(grid);
+    }
+
+    function buildEmpty(icon, title, body) {
+      var el = document.createElement('div');
+      el.className = 'empty-state';
+      el.innerHTML =
+        '<div class="empty-state-icon">' + icon + '</div>' +
+        '<p><strong>' + title + '</strong><br>' + body + '</p>';
+      return el;
+    }
+
+    function showSkeletons(container, count) {
+      container.innerHTML = '';
+      var grid = document.createElement('div');
+      grid.className = 'video-grid';
+      for (var i = 0; i < count; i++) grid.appendChild(makeSkeleton());
+      container.appendChild(grid);
+    }
+
+    async function doSearch(query) {
+      if (!query.trim()) return;
+      currentQuery = query.trim();
+
+      document.getElementById('recommendations-section').style.display = 'none';
+      var searchSection = document.getElementById('search-section');
+      searchSection.style.display = '';
+
+      var queryDisplay = document.getElementById('search-query-display');
+      if (queryDisplay) queryDisplay.innerHTML = 'Results for: <span>"' + escapeHtml(currentQuery) + '"</span>';
+
+      var container = document.getElementById('results-container');
+      var countEl = document.getElementById('result-count');
+      if (countEl) countEl.textContent = '';
+
+      showSkeletons(container, 12);
+
+      var apiKey = getStoredApiKey();
+      if (!apiKey) {
+        container.innerHTML = '';
+        container.appendChild(buildEmpty('&#128273;', 'API key required.', 'Click <strong>API Key</strong> in the top-right to set your YouTube Data API key and enable search.'));
+        document.getElementById('api-modal').classList.add('visible');
+        document.getElementById('modal-api-key-input').focus();
+        return;
+      }
+
+      var result = await searchVideos(currentQuery);
+
+      if (result.error === 'NO_KEY') {
+        container.innerHTML = '';
+        container.appendChild(buildEmpty('&#128273;', 'API key required.', 'Set your YouTube Data API v3 key to enable search.'));
+        return;
+      }
+
+      if (result.error) {
+        container.innerHTML = '';
+        container.appendChild(buildEmpty('&#10060;', 'API Error', escapeHtml(result.error)));
+        return;
+      }
+
+      if (!result.videos || result.videos.length === 0) {
+        container.innerHTML = '';
+        container.appendChild(buildEmpty('&#128269;', 'No results found.', 'Try a different search term. Short videos (under 2 min) are filtered out automatically.'));
+        if (countEl) countEl.textContent = '0 results';
+        return;
+      }
+
+      if (countEl) countEl.textContent = result.videos.length + ' results';
+      var grid = document.createElement('div');
+      grid.className = 'video-grid';
+      result.videos.forEach(function(video) {
+        grid.appendChild(makeVideoCard(video, false));
+      });
+      container.innerHTML = '';
+      container.appendChild(grid);
+    }
+
+    function initApiKeyModal() {
+      var modal = document.getElementById('api-modal');
+      var input = document.getElementById('modal-api-key-input');
+      var saveBtn = document.getElementById('save-api-key-btn');
+      var cancelBtn = document.getElementById('cancel-modal-btn');
+      var keyBtn = document.getElementById('key-btn');
+
+      var hardcoded = typeof NOADYT_API_KEY !== 'undefined' && NOADYT_API_KEY;
+
+      if (hardcoded) {
+        if (keyBtn) keyBtn.style.display = 'none';
+        return;
+      }
+
+      var existing = getStoredApiKey();
+      if (existing && input) input.value = existing;
+
+      if (!existing) {
+        modal.classList.add('visible');
+        if (input) setTimeout(function() { input.focus(); }, 50);
+      }
+
+      function saveKey() {
+        var key = input ? input.value.trim() : '';
+        if (!key) return;
+        setStoredApiKey(key);
+        modal.classList.remove('visible');
+        showToast('API key saved!');
+        if (currentQuery) doSearch(currentQuery);
+      }
+
+      if (saveBtn) saveBtn.addEventListener('click', saveKey);
+      if (input) input.addEventListener('keydown', function(e) { if (e.key === 'Enter') saveKey(); });
+      if (cancelBtn) cancelBtn.addEventListener('click', function(e) { e.preventDefault(); modal.classList.remove('visible'); });
+      if (keyBtn) keyBtn.addEventListener('click', function() {
+        var curr = getStoredApiKey();
+        if (input) input.value = curr;
+        modal.classList.add('visible');
+        if (input) setTimeout(function() { input.focus(); }, 50);
+      });
+
+      modal.addEventListener('click', function(e) {
+        if (e.target === modal && getStoredApiKey()) modal.classList.remove('visible');
+      });
+    }
+
+    function initClearHistory() {
+      var btn = document.getElementById('clear-history-btn');
+      if (!btn) return;
+      btn.addEventListener('click', function() {
+        if (confirm('Clear your entire watch history?')) {
+          clearHistory();
+          renderRecommendations();
+          showToast('History cleared.');
+        }
+      });
+    }
+
+    function initSearch() {
+      var form = document.getElementById('search-form');
+      if (!form) return;
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var query = document.getElementById('search-input').value;
+        if (query.trim()) doSearch(query.trim());
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      renderRecommendations();
+      initApiKeyModal();
+      initClearHistory();
+      initSearch();
+
+      var params = new URLSearchParams(window.location.search);
+      var q = params.get('q');
+      if (q) {
+        document.getElementById('search-input').value = q;
+        doSearch(q);
+      }
+    });
+  </script>
+</body>
+</html>
